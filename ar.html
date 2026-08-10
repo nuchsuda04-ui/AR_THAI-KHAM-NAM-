@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR ยิงธนูพิชิตคำนาม</title>
+    <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --primary: #4CAF50;
+            --danger: #f44336;
+            --bg-dark: rgba(0, 0, 0, 0.7);
+            --text-light: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Mitr', sans-serif;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        #webcam {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror display */
+            z-index: 1;
+        }
+
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* UI Overlays */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Screen Zones Guides */
+        .zone-guide {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            border: 2px dashed rgba(255, 255, 255, 0.2);
+            pointer-events: none;
+        }
+        #left-zone {
+            left: 0;
+            width: 25%;
+            border-right: 2px dashed rgba(76, 175, 80, 0.5);
+            background: linear-gradient(to right, rgba(76, 175, 80, 0.1), transparent);
+        }
+        #right-zone {
+            right: 0;
+            width: 50%;
+            border-left: 2px dashed rgba(33, 150, 243, 0.5);
+            background: linear-gradient(to left, rgba(33, 150, 243, 0.1), transparent);
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .hud-row {
+            display: flex;
+            gap: 20px;
+            background: var(--bg-dark);
+            padding: 10px 20px;
+            border-radius: 15px;
+            border: 2px solid #fff;
+            color: #fff;
+            font-size: 24px;
+            font-weight: 500;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .stat-label {
+            font-size: 14px;
+            color: #ccc;
+        }
+        #alert-text {
+            font-size: 20px;
+            color: #FFEB3B;
+            text-shadow: 1px 1px 2px #000;
+            height: 30px;
+            transition: opacity 0.3s;
+        }
+
+        /* Hand Status */
+        #hand-status {
+            position: absolute;
+            top: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.5);
+            padding: 5px 15px;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 16px;
+            display: flex;
+            gap: 20px;
+        }
+
+        /* Power Bar */
+        #power-bar-container {
+            position: absolute;
+            width: 20px;
+            height: 200px;
+            background: rgba(0,0,0,0.5);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            display: none;
+            overflow: hidden;
+            z-index: 15;
+            transition: left 0.1s, top 0.1s;
+        }
+        #power-bar-fill {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 0%;
+            background: linear-gradient(to top, #4CAF50, #FFEB3B, #F44336);
+            transition: height 0.1s;
+        }
+        #power-text {
+            position: absolute;
+            top: -30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px #000;
+        }
+
+        /* Sidebar Buttons */
+        #sidebar {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            pointer-events: auto;
+        }
+        .btn-toggle {
+            padding: 15px;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            background: #555;
+            color: white;
+            width: 70px;
+            height: 70px;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #333;
+            transition: all 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        .btn-toggle:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #333;
+        }
+        .btn-toggle.active {
+            background: var(--primary);
+            box-shadow: 0 4px 0 #2E7D32;
+        }
+        .btn-toggle.active:active {
+            box-shadow: 0 0 0 #2E7D32;
+        }
+
+        /* Words Container (2D Tracking) */
+        #words-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 12;
+        }
+        .floating-word {
+            position: absolute;
+            transform: translate(-50%, -150%);
+            background: rgba(255, 255, 255, 0.9);
+            color: #000;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 24px;
+            font-weight: 600;
+            border: 3px solid #FF9800;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+
+        /* Center Popups */
+        #popup-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            pointer-events: none;
+        }
+        .popup-text {
+            position: absolute;
+            font-size: 80px;
+            font-weight: bold;
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+            opacity: 1;
+            text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+            animation: popupAnim 1s ease-out forwards;
+        }
+        @keyframes popupAnim {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            40% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            80% { transform: translate(-50%, -70%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -100%) scale(0.8); opacity: 0; }
+        }
+        .text-green { color: #4CAF50; }
+        .text-red { color: #F44336; }
+
+        /* Screens (Start / End) */
+        .screen-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-dark);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            pointer-events: auto;
+        }
+        .panel {
+            background: #fff;
+            color: #333;
+            padding: 40px;
+            border-radius: 20px;
+            max-width: 600px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .title {
+            font-size: 36px;
+            color: var(--primary);
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+        .rules {
+            text-align: left;
+            margin-bottom: 20px;
+            font-size: 18px;
+            line-height: 1.5;
+        }
+        .checklist {
+            text-align: left;
+            margin: 20px 0;
+            background: #f0f0f0;
+            padding: 20px;
+            border-radius: 10px;
+        }
+        .check-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 20px;
+        }
+        .check-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+            font-weight: bold;
+        }
+        .status-wait { background: #ccc; color: #fff; }
+        .status-loading { background: #FF9800; color: #fff; animation: spin 1s linear infinite; }
+        .status-ready { background: var(--primary); color: #fff; }
+        .status-error { background: var(--danger); color: #fff; }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        .btn-main {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 15px 40px;
+            font-size: 24px;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #2E7D32;
+            transition: all 0.1s;
+            margin-top: 20px;
+        }
+        .btn-main:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #2E7D32;
+        }
+        .btn-main:disabled {
+            background: #ccc;
+            box-shadow: 0 5px 0 #999;
+            cursor: not-allowed;
+        }
+        
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <!-- AR Background -->
+    <video id="webcam" autoplay playsinline></video>
+    
+    <!-- 3D Layer -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Zone Guides -->
+    <div id="left-zone" class="zone-guide"></div>
+    <div id="right-zone" class="zone-guide"></div>
+
+    <!-- UI Layer -->
+    <div id="ui-layer">
+        <div id="hud" class="hidden">
+            <div class="hud-row">
+                <div class="stat-box">
+                    <span class="stat-label">คะแนน</span>
+                    <span id="score-val">0</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">เวลา</span>
+                    <span id="time-val">00:00</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">ข้อที่</span>
+                    <span id="round-val">1/15</span>
+                </div>
+            </div>
+            <div id="alert-text">พร้อม! ยิงคำนามเท่านั้น</div>
+        </div>
+
+        <div id="hand-status" class="hidden">
+            ซ้าย: <span id="left-hand-stat">-</span> | ขวา: <span id="right-hand-stat">-</span>
+        </div>
+
+        <!-- Dynamic DOM Words -->
+        <div id="words-container"></div>
+
+        <!-- Central Popups -->
+        <div id="popup-container"></div>
+
+        <!-- Power Bar -->
+        <div id="power-bar-container">
+            <div id="power-text">0%</div>
+            <div id="power-bar-fill"></div>
+        </div>
+
+        <!-- Sidebar -->
+        <div id="sidebar" class="hidden">
+            <button id="btn-switch-hand" class="btn-toggle">สลับมือ</button>
+            <button id="btn-dots" class="btn-toggle active">จุดมือ<br>(เปิด)</button>
+            <button id="btn-sound" class="btn-toggle active">เสียง<br>(เปิด)</button>
+            <button id="btn-restart" class="btn-toggle" style="background:#F44336; box-shadow: 0 4px 0 #B71C1C;">เริ่มใหม่</button>
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="screen-overlay">
+        <div class="panel">
+            <h1 class="title">AR ยิงธนูพิชิตคำนาม</h1>
+            <div class="rules">
+                <b>กติกา:</b><br>
+                1. ใช้ <b>มือซ้าย</b> ถือคันธนู (ต้องอยู่ฝั่งขวาของจอ)<br>
+                2. <b>กำมือขวา</b> ใกล้คันธนูเพื่อดึงสาย แล้ว <b>แบมือ</b> เพื่อยิง<br>
+                3. ยิงเฉพาะ <b>"คำนาม"</b> เท่านั้น (+10 คะแนน)<br>
+                4. ระวังคำหลอก (-5 คะแนน) และอย่าปล่อยให้คำนามตกพื้น (-5 คะแนน)
+            </div>
+            <div class="checklist">
+                <div class="check-item">
+                    <span id="cam-icon" class="check-icon status-wait">-</span>
+                    <span id="cam-text">รอตรวจสอบกล้อง...</span>
+                </div>
+                <div class="check-item">
+                    <span id="ai-icon" class="check-icon status-wait">-</span>
+                    <span id="ai-text">รอโหลด AI Track มือ...</span>
+                </div>
+            </div>
+            <button id="btn-check" class="btn-main">ตรวจสอบระบบ</button>
+            <button id="btn-start" class="btn-main hidden">เริ่มเกม</button>
+            <div id="error-msg" style="color: red; margin-top: 10px;"></div>
+        </div>
+    </div>
+
+    <!-- End Screen -->
+    <div id="end-screen" class="screen-overlay hidden">
+        <div class="panel">
+            <h1 class="title">สรุปผลการเล่น</h1>
+            <h2 style="font-size: 48px; margin: 20px 0;">คะแนนรวม: <span id="final-score" style="color: var(--primary);">0</span></h2>
+            <button id="btn-play-again" class="btn-main">เล่นอีกครั้ง</button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION & DATA ---
+        const CONFIG = {
+            TOTAL_ROUNDS: 15,
+            FRUITS_PER_ROUND: 3,
+            MAX_POWER: 100,
+            DRAW_DEAD_ZONE: 0.05, // Minimum pull distance to register power
+            TRACKING_TIMEOUT: 300, // ms to keep drawing if hand briefly lost
+            GRAVITY: 9.8 * 2, // Scaled for game feel
+            ARROW_SPEED_MULTIPLIER: 0.8
+        };
+
+        // Note: The game logic asks to shoot "Nouns" based on the title, 
+        // using the lists provided in the prompt.
+        const WORDS = {
+            targets: [ // Nouns (คำนาม)
+                "โรงเรียน", "บ้าน", "สุนัข", "ความสุข", "การบ้าน", 
+                "ความรัก", "สถานีตำรวจ", "โรงพยาบาล", "ต้นไม้", "โต๊ะ", 
+                "เก้าอี้", "พยาบาล", "คุณพ่อ", "เพื่อน", "นกพิราบ", 
+                "แก้วน้ำ", "สมุด", "ปากกา", "โทรศัพท์", "พัดลม"
+            ],
+            decoys: [ // Verbs/Actions (คำนามหลอก/กริยา)
+                "วิ่ง", "เดิน", "ร้องไห้", "หัวเราะ", "นอน", 
+                "นั่ง", "ถือ", "บิน", "ไต่", "กระโดด", 
+                "เล่น", "ร้องเพลง", "นอนหลับ", "ขับรถ", "เตะ", 
+                "ต่อย", "ตบ", "กิน", "ดื่ม", "ขึ้น"
+            ]
+        };
+
+        const STATE = {
+            isPlaying: false,
+            score: 0,
+            round: 1,
+            timeElapsed: 0,
+            timeInterval: null,
+            
+            settings: {
+                swapHands: false,
+                showDots: true,
+                soundEnabled: true
+            },
+
+            hands: {
+                left: null, // {x, y, z} of wrist/palm
+                right: null, // {x, y, z}
+                rightGesture: 'open', // 'open', 'fist', 'semi'
+                lastDrawTime: 0,
+                isDrawing: false,
+                drawPower: 0,
+                bowBasePos: null // Set when starting to draw
+            },
+
+            sceneParams: {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                bowLimitX: 0 // Will be set to center screen in 3D coords
+            },
+            
+            fruits: [], // Active fruit objects
+            arrows: [] // Active arrows
+        };
+
+        // --- DOM ELEMENTS ---
+        const DOM = {
+            video: document.getElementById('webcam'),
+            canvas: document.getElementById('game-canvas'),
+            startScreen: document.getElementById('start-screen'),
+            endScreen: document.getElementById('end-screen'),
+            hud: document.getElementById('hud'),
+            sidebar: document.getElementById('sidebar'),
+            wordsContainer: document.getElementById('words-container'),
+            popupContainer: document.getElementById('popup-container'),
+            
+            score: document.getElementById('score-val'),
+            time: document.getElementById('time-val'),
+            round: document.getElementById('round-val'),
+            alertText: document.getElementById('alert-text'),
+            leftStat: document.getElementById('left-hand-stat'),
+            rightStat: document.getElementById('right-hand-stat'),
+            powerBar: document.getElementById('power-bar-container'),
+            powerFill: document.getElementById('power-bar-fill'),
+            powerText: document.getElementById('power-text'),
+            
+            btnCheck: document.getElementById('btn-check'),
+            btnStart: document.getElementById('btn-start'),
+            btnPlayAgain: document.getElementById('btn-play-again'),
+            btnSwitchHand: document.getElementById('btn-switch-hand'),
+            btnDots: document.getElementById('btn-dots'),
+            btnSound: document.getElementById('btn-sound'),
+            btnRestart: document.getElementById('btn-restart'),
+            
+            camIcon: document.getElementById('cam-icon'),
+            camText: document.getElementById('cam-text'),
+            aiIcon: document.getElementById('ai-icon'),
+            aiText: document.getElementById('ai-text'),
+            errorMsg: document.getElementById('error-msg')
+        };
+
+        // --- SOUND SYSTEM ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                this.enabled = true;
+                this.drawOsc = null;
+                this.drawGain = null;
+            }
+
+            playTone(freq, type, duration, vol=0.5, slideFreq=null) {
+                if (!this.enabled || STATE.settings.soundEnabled === false) return;
+                
+                // Ensure context is running (browser policy)
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if (slideFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                }
+
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+
+            startDrawSound() {
+                if (!this.enabled || STATE.settings.soundEnabled === false) return;
+                if (this.drawOsc) return;
+                
+                this.drawOsc = this.ctx.createOscillator();
+                this.drawGain = this.ctx.createGain();
+                
+                this.drawOsc.type = 'triangle';
+                this.drawOsc.frequency.setValueAtTime(200, this.ctx.currentTime);
+                
+                this.drawGain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                
+                this.drawOsc.connect(this.drawGain);
+                this.drawGain.connect(this.ctx.destination);
+                this.drawOsc.start();
+            }
+
+            updateDrawSound(power) { // power 0-100
+                if (this.drawOsc) {
+                    const freq = 200 + (power * 4); // 200Hz to 600Hz
+                    this.drawOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
+                    this.drawGain.gain.setTargetAtTime(0.1 + (power/200), this.ctx.currentTime, 0.1);
+                }
+            }
+
+            stopDrawSound() {
+                if (this.drawOsc) {
+                    this.drawOsc.stop();
+                    this.drawOsc.disconnect();
+                    this.drawOsc = null;
+                }
+            }
+
+            click() { this.playTone(600, 'sine', 0.1, 0.3); }
+            sysReady() { this.playTone(800, 'sine', 0.1, 0.3); setTimeout(()=>this.playTone(1200, 'sine', 0.2, 0.3), 100); }
+            gameStart() { this.playTone(400, 'square', 0.5, 0.2, 800); }
+            shoot() { this.playTone(150, 'sawtooth', 0.3, 0.5, 50); }
+            weak() { this.playTone(200, 'triangle', 0.4, 0.3, 100); }
+            correct() { this.playTone(1000, 'sine', 0.1, 0.5); setTimeout(()=>this.playTone(1500, 'sine', 0.3, 0.5), 100); }
+            wrong() { this.playTone(300, 'sawtooth', 0.3, 0.4, 150); }
+            stick() { this.playTone(80, 'square', 0.1, 0.3); }
+            round() { this.playTone(500, 'sine', 0.3, 0.2); }
+        }
+        const sfx = new SoundEngine();
+
+        // --- THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        // Camera setup for AR overlay mapping
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 50;
+
+        const renderer = new THREE.WebGLRenderer({ canvas: DOM.canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(0, 50, 50);
+        scene.add(dirLight);
+
+        // Utility: Screen to World coordinate conversion
+        function screenToWorld(x, y, zDepth) {
+            // x, y are normalized 0 to 1 (MediaPipe coords)
+            // MediaPipe: 0,0 is top-left. WebGL: 0,0 is center.
+            const vec = new THREE.Vector3();
+            const pos = new THREE.Vector3();
+            
+            // Map to Normalized Device Coordinates (NDC) -1 to +1
+            // Important: Camera is mirrored visually via CSS, but MediaPipe gives raw coords. 
+            // x = 0 in MP is left physically. If mirrored display, physical left is left.
+            vec.set((x * 2) - 1, -(y * 2) + 1, 0.5);
+            vec.unproject(camera);
+            
+            vec.sub(camera.position).normalize();
+            const distance = (zDepth - camera.position.z) / vec.z;
+            pos.copy(camera.position).add(vec.multiplyScalar(distance));
+            
+            return pos;
+        }
+
+        // Calculate 3D boundaries for logic
+        const zDepth = 0; // Main play plane
+        const leftEdge3D = screenToWorld(0, 0.5, zDepth).x;
+        const rightEdge3D = screenToWorld(1, 0.5, zDepth).x;
+        const topEdge3D = screenToWorld(0.5, 0, zDepth).y;
+        const bottomEdge3D = screenToWorld(0.5, 1, zDepth).y;
+        STATE.sceneParams.bowLimitX = screenToWorld(0.5, 0.5, zDepth).x; // Middle of screen
+
+        // Window resize handler
+        window.addEventListener('resize', () => {
+            STATE.sceneParams.width = window.innerWidth;
+            STATE.sceneParams.height = window.innerHeight;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            STATE.sceneParams.bowLimitX = screenToWorld(0.5, 0.5, zDepth).x;
+        });
+
+
+        // --- 3D OBJECTS CREATION ---
+        
+        // Bow Structure
+        const bowGroup = new THREE.Group();
+        scene.add(bowGroup);
+
+        // Bow Curve
+        const bowCurvePoints = [];
+        for (let i = 0; i <= 20; i++) {
+            const t = i / 20;
+            const y = (t - 0.5) * 30; // Height of bow
+            const x = Math.sin(t * Math.PI) * -5; // Curvature
+            bowCurvePoints.push(new THREE.Vector3(x, y, 0));
+        }
+        const bowCurve = new THREE.CatmullRomCurve3(bowCurvePoints);
+        const bowGeo = new THREE.TubeGeometry(bowCurve, 20, 0.8, 8, false);
+        const bowMat = new THREE.MeshPhongMaterial({ color: 0x8B4513, shininess: 50 });
+        const bowMesh = new THREE.Mesh(bowGeo, bowMat);
+        bowGroup.add(bowMesh);
+
+        // Bow String (Line)
+        const stringMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
+        const stringGeo = new THREE.BufferGeometry();
+        const stringPositions = new Float32Array(9); // 3 points: top, pull, bottom
+        stringGeo.setAttribute('position', new THREE.BufferAttribute(stringPositions, 3));
+        const stringLine = new THREE.Line(stringGeo, stringMat);
+        bowGroup.add(stringLine);
+
+        // Dummy Arrow for drawing
+        const dummyArrowGroup = new THREE.Group();
+        
+        const shaftGeo = new THREE.CylinderGeometry(0.2, 0.2, 20, 8);
+        shaftGeo.translate(0, 10, 0); // Origin at tail
+        shaftGeo.rotateZ(-Math.PI / 2); // Point right
+        const shaftMat = new THREE.MeshPhongMaterial({ color: 0xdeb887 });
+        const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+        
+        const headGeo = new THREE.ConeGeometry(0.8, 2, 8);
+        headGeo.translate(21, 0, 0); // Position at tip
+        headGeo.rotateZ(-Math.PI / 2);
+        const headMat = new THREE.MeshPhongMaterial({ color: 0x777777 });
+        const head = new THREE.Mesh(headGeo, headMat);
+        
+        dummyArrowGroup.add(shaft);
+        dummyArrowGroup.add(head);
+        dummyArrowGroup.visible = false;
+        bowGroup.add(dummyArrowGroup);
+
+        // Helper to update string geometry
+        function updateBowString(pullOffsetX, pullOffsetY) {
+            const top = bowCurvePoints[20];
+            const bottom = bowCurvePoints[0];
+            
+            const positions = stringLine.geometry.attributes.position.array;
+            // Top point
+            positions[0] = top.x; positions[1] = top.y; positions[2] = top.z;
+            // Pull point
+            positions[3] = pullOffsetX; positions[4] = pullOffsetY; positions[5] = 0;
+            // Bottom point
+            positions[6] = bottom.x; positions[7] = bottom.y; positions[8] = bottom.z;
+            
+            stringLine.geometry.attributes.position.needsUpdate = true;
+        }
+        updateBowString(0, 0); // Initial resting state
+
+        // Fruit creation factory
+        function createFruit(type) {
+            const size = 3;
+            // Randomize slightly for variety
+            const geo = new THREE.IcosahedronGeometry(size, 1);
+            // Green/Yellowish for Target (Noun), Red/Orange for Decoy (Verb)
+            const color = type === 'target' ? 0x8BC34A : 0xFF9800; 
+            const mat = new THREE.MeshPhongMaterial({ color: color, flatShading: true });
+            const mesh = new THREE.Mesh(geo, mat);
+            return mesh;
+        }
+
+        // Project 3D pos to 2D Screen pos for UI labels
+        function toScreenPosition(obj, camera) {
+            const vector = new THREE.Vector3();
+            obj.getWorldPosition(vector);
+            vector.project(camera);
+            
+            const x = (vector.x *  .5 + .5) * window.innerWidth;
+            const y = (vector.y * -.5 + .5) * window.innerHeight;
+            return { x, y };
+        }
+
+
+        // --- HAND TRACKING SYSTEM ---
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+        }});
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        let cameraUtil = null;
+
+        function calcDistance(p1, p2) {
+            return Math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2);
+        }
+
+        hands.onResults((results) => {
+            if (!STATE.isPlaying) return;
+
+            let leftHandResult = null;
+            let rightHandResult = null;
+
+            if (results.multiHandLandmarks) {
+                for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                    const landmarks = results.multiHandLandmarks[i];
+                    // Label from MP: 'Left' or 'Right'. Note: Mirrored camera reverses physical hands.
+                    // We can rely on X coordinate to force left/right assignment if MP label is flaky.
+                    const wristX = landmarks[0].x;
+                    
+                    let isLeftPhysically = wristX < 0.5; // Since camera is mirrored, x < 0.5 is left side of screen
+                    if (STATE.settings.swapHands) isLeftPhysically = !isLeftPhysically;
+
+                    if (isLeftPhysically && !leftHandResult) leftHandResult = landmarks;
+                    else if (!isLeftPhysically && !rightHandResult) rightHandResult = landmarks;
+                }
+            }
+
+            // --- Update Left Hand (Bow Position) ---
+            if (leftHandResult) {
+                // Use index finger base (5) or wrist (0)
+                const pt = leftHandResult[5]; 
+                
+                // Map to 3D. 
+                const target3D = screenToWorld(pt.x, pt.y, zDepth);
+                
+                // Constrain bow to right half of screen (which is x > bowLimitX in 3D coords)
+                // Wait, visually screen is mirrored. 
+                // Right half of screen visually means the user stands on the right.
+                // Let's constrain X based on the 3D center.
+                let boundedX = target3D.x;
+                if (boundedX < STATE.sceneParams.bowLimitX) {
+                    boundedX = STATE.sceneParams.bowLimitX; // Lock to border
+                }
+                
+                // Smooth movement (Lerp)
+                bowGroup.position.x += (boundedX - bowGroup.position.x) * 0.3;
+                bowGroup.position.y += (target3D.y - bowGroup.position.y) * 0.3;
+                
+                DOM.leftStat.textContent = "เจอ";
+                DOM.leftStat.style.color = "#4CAF50";
+            } else {
+                DOM.leftStat.textContent = "ไม่เจอ";
+                DOM.leftStat.style.color = "#F44336";
+            }
+
+            // --- Update Right Hand (Draw/Shoot) ---
+            const now = Date.now();
+            if (rightHandResult) {
+                // Determine gesture
+                const thumbTip = rightHandResult[4];
+                const indexTip = rightHandResult[8];
+                const middleTip = rightHandResult[12];
+                const wrist = rightHandResult[0];
+
+                const gripDist = (calcDistance(thumbTip, indexTip) + calcDistance(thumbTip, middleTip)) / 2;
+                
+                let gesture = 'open';
+                if (gripDist < 0.05) gesture = 'fist';
+                else if (gripDist < 0.1) gesture = 'semi';
+
+                STATE.hands.rightGesture = gesture;
+                STATE.hands.right = rightHandResult[5]; // Use index base for pull position
+
+                if (gesture === 'fist') DOM.rightStat.textContent = "กำมือ";
+                else if (gesture === 'semi') DOM.rightStat.textContent = "กึ่งแบ";
+                else DOM.rightStat.textContent = "แบมือ";
+                DOM.rightStat.style.color = gesture === 'fist' ? "#FFEB3B" : "#4CAF50";
+
+                processBowAction(now, true);
+            } else {
+                DOM.rightStat.textContent = "ไม่เจอ";
+                DOM.rightStat.style.color = "#F44336";
+                processBowAction(now, false);
+            }
+        });
+
+
+        // --- BOW INTERACTION LOGIC ---
+        function processBowAction(now, handVisible) {
+            const h = STATE.hands;
+            
+            // AI Tracking Loss Prevention Buffer
+            if (!handVisible) {
+                if (h.isDrawing && (now - h.lastDrawTime < CONFIG.TRACKING_TIMEOUT)) {
+                    // Keep drawing state briefly
+                    return; 
+                } else if (h.isDrawing) {
+                    // Lost too long, cancel draw
+                    cancelDraw();
+                }
+                return;
+            }
+
+            h.lastDrawTime = now;
+
+            // Logic Flow:
+            // 1. Not drawing -> Detect Fist near bow -> Start drawing
+            // 2. Drawing -> Detect Open -> Shoot
+            // 3. Drawing -> Update power based on pull distance
+
+            if (!h.isDrawing) {
+                if (h.rightGesture === 'fist') {
+                    // Check if close to bow in 2D space
+                    const right3D = screenToWorld(h.right.x, h.right.y, zDepth);
+                    const distToBow = bowGroup.position.distanceTo(right3D);
+                    if (distToBow < 15) {
+                        startDraw(right3D);
+                    }
+                }
+            } else {
+                if (h.rightGesture === 'open') {
+                    shootArrow();
+                } else {
+                    // Update draw
+                    const right3D = screenToWorld(h.right.x, h.right.y, zDepth);
+                    updateDraw(right3D);
+                }
+            }
+        }
+
+        function startDraw(pos) {
+            STATE.hands.isDrawing = true;
+            STATE.hands.bowBasePos = bowGroup.position.clone();
+            dummyArrowGroup.visible = true;
+            DOM.powerBar.style.display = 'block';
+            sfx.startDrawSound();
+        }
+
+        function updateDraw(handPos) {
+            // Calculate pull vector relative to bow
+            const pullVector = new THREE.Vector3().subVectors(handPos, bowGroup.position);
+            
+            // Restrict pull mostly to X axis (pulling rightwards)
+            let pullDistance = pullVector.length();
+            
+            // Normalize power 0-100 based on arbitrary max pull distance (e.g. 20 units)
+            let rawPower = (pullDistance / 20) * 100;
+            
+            // Dead zone check
+            if (rawPower < 10) rawPower = 0;
+            if (rawPower > 100) rawPower = 100;
+
+            STATE.hands.drawPower = rawPower;
+
+            // Visual updates
+            // Move string to hand relative pos
+            // Since bow is rotated/scaled, we approximate
+            let stringX = Math.max(0, pullVector.x); // Prevent pushing string forward
+            updateBowString(stringX, pullVector.y);
+            
+            // Move dummy arrow back
+            dummyArrowGroup.position.x = stringX;
+
+            // UI Power Bar
+            DOM.powerFill.style.height = `${rawPower}%`;
+            DOM.powerText.textContent = `${Math.floor(rawPower)}%`;
+            
+            // Move UI bar near bow
+            const bow2D = toScreenPosition(bowGroup, camera);
+            DOM.powerBar.style.left = `${bow2D.x + 50}px`;
+            DOM.powerBar.style.top = `${bow2D.y - 100}px`;
+
+            sfx.updateDrawSound(rawPower);
+        }
+
+        function cancelDraw() {
+            STATE.hands.isDrawing = false;
+            STATE.hands.drawPower = 0;
+            dummyArrowGroup.visible = false;
+            dummyArrowGroup.position.set(0,0,0);
+            updateBowString(0, 0);
+            DOM.powerBar.style.display = 'none';
+            sfx.stopDrawSound();
+        }
+
+        function shootArrow() {
+            const power = STATE.hands.drawPower;
+            cancelDraw(); // Reset UI/State
+
+            if (power < 15) {
+                showAlert("ดึงแรงไม่พอ!", "text-red");
+                sfx.weak();
+                return;
+            }
+
+            sfx.shoot();
+            
+            // Create real arrow
+            const arrow = dummyArrowGroup.clone();
+            arrow.visible = true;
+            arrow.position.copy(bowGroup.position); // Start at bow
+            scene.add(arrow);
+
+            // Calculate velocity vector (pointing left (-X) and slightly up based on Y aim)
+            const speed = (power / 100) * 80 * CONFIG.ARROW_SPEED_MULTIPLIER;
+            // Aim angle determined by bow's rotation or just shoot straight left
+            const velocity = new THREE.Vector3(-speed, 0, 0); 
+            
+            STATE.arrows.push({
+                mesh: arrow,
+                velocity: velocity,
+                stuck: false,
+                stuckTime: 0,
+                carriedFruit: null
+            });
+        }
+
+
+        // --- GAME LOOP & LOGIC ---
+
+        function spawnFruits() {
+            // Clean old
+            STATE.fruits.forEach(f => {
+                scene.remove(f.mesh);
+                if (f.uiElement && f.uiElement.parentNode) {
+                    f.uiElement.parentNode.removeChild(f.uiElement);
+                }
+            });
+            STATE.fruits = [];
+
+            // Pick words: 1 Target, 2 Decoys
+            const targetWord = WORDS.targets[Math.floor(Math.random() * WORDS.targets.length)];
+            const decoys = [];
+            while(decoys.length < 2) {
+                const w = WORDS.decoys[Math.floor(Math.random() * WORDS.decoys.length)];
+                if(!decoys.includes(w)) decoys.push(w);
+            }
+            
+            const roundWords = [
+                { word: targetWord, type: 'target' },
+                { word: decoys[0], type: 'decoy' },
+                { word: decoys[1], type: 'decoy' }
+            ].sort(() => Math.random() - 0.5); // Shuffle
+
+            // Left 25% boundary calculation for X
+            // Screen is -width/2 to +width/2 in 3D orthographic, but in perspective:
+            const leftZoneStartX = leftEdge3D;
+            const leftZoneWidth = (rightEdge3D - leftEdge3D) * 0.25;
+            
+            roundWords.forEach((item, index) => {
+                const mesh = createFruit(item.type);
+                
+                // Randomize positions within left zone, stagger Y
+                const x = leftZoneStartX + (Math.random() * leftZoneWidth * 0.8) + (leftZoneWidth * 0.1);
+                const y = topEdge3D + 10 + (index * 8) + (Math.random() * 5); // Stagger height
+                
+                mesh.position.set(x, y, zDepth);
+                scene.add(mesh);
+
+                // Create 2D UI Label
+                const ui = document.createElement('div');
+                ui.className = 'floating-word';
+                ui.textContent = item.word;
+                DOM.wordsContainer.appendChild(ui);
+
+                STATE.fruits.push({
+                    mesh: mesh,
+                    type: item.type,
+                    uiElement: ui,
+                    falling: true,
+                    speed: 5 + (Math.random() * 3)
+                });
+            });
+        }
+
+        function showPopup(text, typeClass) {
+            const p = document.createElement('div');
+            p.className = `popup-text ${typeClass}`;
+            p.textContent = text;
+            DOM.popupContainer.appendChild(p);
+            setTimeout(() => {
+                if (p.parentNode) p.parentNode.removeChild(p);
+            }, 1000);
+        }
+
+        function showAlert(text, typeClass="text-green") {
+            DOM.alertText.textContent = text;
+            DOM.alertText.style.color = typeClass === "text-green" ? "#FFEB3B" : "#F44336";
+        }
+
+        function updateScore(val) {
+            STATE.score += val;
+            if (STATE.score < 0) STATE.score = 0;
+            DOM.score.textContent = STATE.score;
+        }
+
+        function handleHit(arrow, fruit, index) {
+            arrow.carriedFruit = fruit;
+            fruit.falling = false;
+            
+            // Score logic
+            if (fruit.type === 'target') {
+                updateScore(10);
+                showPopup("+10", "text-green");
+                showAlert("+10 ถูกต้อง!", "text-green");
+                sfx.correct();
+                
+                // End round logic after a short delay
+                setTimeout(() => { if (STATE.isPlaying) nextRound(); }, 1500);
+            } else {
+                updateScore(-5);
+                showPopup("-5", "text-red");
+                showAlert("-5 คำหลอก!", "text-red");
+                sfx.wrong();
+                // Decoy hit: hide label
+                if (fruit.uiElement) fruit.uiElement.style.display = 'none';
+            }
+        }
+
+        function nextRound() {
+            STATE.round++;
+            if (STATE.round > CONFIG.TOTAL_ROUNDS) {
+                endGame();
+                return;
+            }
+            DOM.round.textContent = `${STATE.round}/${CONFIG.TOTAL_ROUNDS}`;
+            sfx.round();
+            spawnFruits();
+        }
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!STATE.isPlaying) return;
+
+            const dt = clock.getDelta();
+
+            // 1. Update Fruits
+            for (let i = STATE.fruits.length - 1; i >= 0; i--) {
+                const f = STATE.fruits[i];
+                if (f.falling) {
+                    f.mesh.position.y -= f.speed * dt;
+                    f.mesh.rotation.x += dt;
+                    f.mesh.rotation.y += dt;
+
+                    // Update UI position
+                    const pos2D = toScreenPosition(f.mesh, camera);
+                    f.uiElement.style.left = `${pos2D.x}px`;
+                    f.uiElement.style.top = `${pos2D.y}px`;
+
+                    // Check floor drop
+                    if (f.mesh.position.y < bottomEdge3D - 5) {
+                        if (f.type === 'target') {
+                            updateScore(-5);
+                            showPopup("-5", "text-red");
+                            showAlert("-5 คำนามตกพื้น!", "text-red");
+                            sfx.wrong();
+                            setTimeout(() => { if(STATE.isPlaying) nextRound(); }, 1000);
+                        }
+                        // Remove from scene
+                        scene.remove(f.mesh);
+                        if(f.uiElement.parentNode) f.uiElement.parentNode.removeChild(f.uiElement);
+                        STATE.fruits.splice(i, 1);
+                    }
+                } else if (f.carriedBy) {
+                    // Follow arrow
+                    f.mesh.position.copy(f.carriedBy.mesh.position);
+                    f.uiElement.style.display = 'none'; // hide text when carried
+                }
+            }
+
+            // 2. Update Arrows
+            for (let i = STATE.arrows.length - 1; i >= 0; i--) {
+                const a = STATE.arrows[i];
+                
+                if (a.stuck) {
+                    a.stuckTime += dt;
+                    if (a.stuckTime > 1.0) { // Fade out after 1 sec
+                        // Simple remove
+                        scene.remove(a.mesh);
+                        if (a.carriedFruit) scene.remove(a.carriedFruit.mesh);
+                        STATE.arrows.splice(i, 1);
+                    }
+                    continue;
+                }
+
+                // Apply velocity & gravity
+                a.mesh.position.addScaledVector(a.velocity, dt);
+                a.velocity.y -= CONFIG.GRAVITY * dt;
+
+                // Aim arrow based on velocity
+                const angle = Math.atan2(a.velocity.y, a.velocity.x);
+                a.mesh.rotation.z = angle;
+
+                // Collision with fruits
+                if (!a.carriedFruit) {
+                    for (let j = 0; j < STATE.fruits.length; j++) {
+                        const f = STATE.fruits[j];
+                        if (!f.falling) continue;
+                        
+                        // Distance check (hitbox roughly 4 units)
+                        if (a.mesh.position.distanceTo(f.mesh.position) < 4) {
+                            handleHit(a, f, j);
+                            f.carriedBy = a;
+                            break; // Arrow hits one fruit only
+                        }
+                    }
+                }
+
+                // Screen boundary (stick to left edge or floor)
+                if (a.mesh.position.x < leftEdge3D - 5 || a.mesh.position.y < bottomEdge3D) {
+                    a.stuck = true;
+                    sfx.stick();
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+
+        // --- UI & SYSTEM FLOW ---
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = (sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function startGameTimer() {
+            STATE.timeElapsed = 0;
+            DOM.time.textContent = "00:00";
+            if (STATE.timeInterval) clearInterval(STATE.timeInterval);
+            STATE.timeInterval = setInterval(() => {
+                if(!STATE.isPlaying) return;
+                STATE.timeElapsed++;
+                DOM.time.textContent = formatTime(STATE.timeElapsed);
+            }, 1000);
+        }
+
+        function endGame() {
+            STATE.isPlaying = false;
+            clearInterval(STATE.timeInterval);
+            DOM.hud.classList.add('sidebar');
+            DOM.sidebar.classList.add('hidden');
+            DOM.endScreen.classList.remove('hidden');
+            document.getElementById('final-score').textContent = STATE.score;
+            sfx.playTone(400, 'sine', 0.2);
+            setTimeout(()=>sfx.playTone(600, 'sine', 0.4), 200);
+        }
+
+        // Checklist System
+        let camReady = false;
+        let aiReady = false;
+
+        async function initCamera() {
+            DOM.camIcon.className = 'check-icon status-loading';
+            DOM.camText.textContent = 'กำลังเปิดกล้อง...';
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+                DOM.video.srcObject = stream;
+                
+                // Init MediaPipe Camera
+                cameraUtil = new Camera(DOM.video, {
+                    onFrame: async () => {
+                        if(STATE.isPlaying || !aiReady) await hands.send({image: DOM.video});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                cameraUtil.start();
+
+                DOM.camIcon.className = 'check-icon status-ready';
+                DOM.camIcon.textContent = '✓';
+                DOM.camText.textContent = 'เปิดกล้องสำเร็จ';
+                camReady = true;
+                checkAllReady();
+            } catch (err) {
+                DOM.camIcon.className = 'check-icon status-error';
+                DOM.camIcon.textContent = '✗';
+                DOM.camText.textContent = 'ไม่สามารถเปิดกล้องได้';
+                DOM.errorMsg.textContent = 'โปรดอนุญาตการเข้าถึงกล้องและลองอีกครั้ง';
+            }
+        }
+
+        async function initAI() {
+            DOM.aiIcon.className = 'check-icon status-loading';
+            DOM.aiText.textContent = 'กำลังโหลด AI...';
+            try {
+                await hands.initialize();
+                DOM.aiIcon.className = 'check-icon status-ready';
+                DOM.aiIcon.textContent = '✓';
+                DOM.aiText.textContent = 'โหลด AI สำเร็จ';
+                aiReady = true;
+                checkAllReady();
+            } catch (err) {
+                DOM.aiIcon.className = 'check-icon status-error';
+                DOM.aiIcon.textContent = '✗';
+                DOM.aiText.textContent = 'โหลด AI ล้มเหลว';
+            }
+        }
+
+        function checkAllReady() {
+            if (camReady && aiReady) {
+                DOM.btnCheck.classList.add('hidden');
+                DOM.btnStart.classList.remove('hidden');
+                sfx.sysReady();
+            }
+        }
+
+        DOM.btnCheck.addEventListener('click', () => {
+            sfx.click();
+            // Initialize AudioContext on first user gesture
+            sfx.ctx.resume();
+            initCamera();
+            initAI();
+        });
+
+        DOM.btnStart.addEventListener('click', () => {
+            sfx.gameStart();
+            DOM.startScreen.classList.add('hidden');
+            DOM.hud.classList.remove('hidden');
+            DOM.sidebar.classList.remove('hidden');
+            DOM.handStatus = document.getElementById('hand-status').classList.remove('hidden');
+            
+            STATE.isPlaying = true;
+            STATE.score = 0;
+            STATE.round = 1;
+            DOM.score.textContent = "0";
+            DOM.round.textContent = `1/${CONFIG.TOTAL_ROUNDS}`;
+            
+            startGameTimer();
+            spawnFruits();
+            clock.start();
+        });
+
+        DOM.btnPlayAgain.addEventListener('click', () => {
+            sfx.click();
+            DOM.endScreen.classList.add('hidden');
+            DOM.btnStart.click(); // Trigger start logic
+        });
+
+        DOM.btnRestart.addEventListener('click', () => {
+            sfx.click();
+            STATE.isPlaying = false;
+            // Clean up scene
+            STATE.fruits.forEach(f => {
+                scene.remove(f.mesh);
+                if (f.uiElement.parentNode) f.uiElement.parentNode.removeChild(f.uiElement);
+            });
+            STATE.fruits = [];
+            STATE.arrows.forEach(a => scene.remove(a.mesh));
+            STATE.arrows = [];
+            
+            setTimeout(() => DOM.btnStart.click(), 100);
+        });
+
+        DOM.btnSwitchHand.addEventListener('click', () => {
+            sfx.click();
+            STATE.settings.swapHands = !STATE.settings.swapHands;
+            DOM.btnSwitchHand.classList.toggle('active', STATE.settings.swapHands);
+            DOM.btnSwitchHand.style.background = STATE.settings.swapHands ? "var(--primary)" : "#555";
+            DOM.btnSwitchHand.style.boxShadow = STATE.settings.swapHands ? "0 4px 0 #2E7D32" : "0 4px 0 #333";
+        });
+
+        DOM.btnDots.addEventListener('click', () => {
+            sfx.click();
+            STATE.settings.showDots = !STATE.settings.showDots;
+            DOM.btnDots.classList.toggle('active', STATE.settings.showDots);
+            DOM.btnDots.innerHTML = `จุดมือ<br>(${STATE.settings.showDots?'เปิด':'ปิด'})`;
+            DOM.btnDots.style.background = STATE.settings.showDots ? "var(--primary)" : "#555";
+            DOM.btnDots.style.boxShadow = STATE.settings.showDots ? "0 4px 0 #2E7D32" : "0 4px 0 #333";
+            
+            // Toggle Zone visibility as extra helper
+            document.getElementById('left-zone').style.display = STATE.settings.showDots ? 'block' : 'none';
+            document.getElementById('right-zone').style.display = STATE.settings.showDots ? 'block' : 'none';
+        });
+
+        DOM.btnSound.addEventListener('click', () => {
+            STATE.settings.soundEnabled = !STATE.settings.soundEnabled;
+            if (STATE.settings.soundEnabled) sfx.click();
+            DOM.btnSound.classList.toggle('active', STATE.settings.soundEnabled);
+            DOM.btnSound.innerHTML = `เสียง<br>(${STATE.settings.soundEnabled?'เปิด':'ปิด'})`;
+            DOM.btnSound.style.background = STATE.settings.soundEnabled ? "var(--primary)" : "#555";
+            DOM.btnSound.style.boxShadow = STATE.settings.soundEnabled ? "0 4px 0 #2E7D32" : "0 4px 0 #333";
+            if(!STATE.settings.soundEnabled) sfx.stopDrawSound();
+        });
+
+    </script>
+</body>
+</html>
